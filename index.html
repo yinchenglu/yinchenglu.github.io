@@ -440,10 +440,10 @@
           <div class="section-kicker">Projects</div>
           <h2>开源项目</h2>
         </div>
-        <span class="section-note">点击卡片前往 GitHub 仓库</span>
+        <span class="section-note">自动同步 GitHub · 新建公开仓库后自动出现</span>
       </div>
 
-      <div class="projects">
+      <div id="projects-grid" class="projects">
         <a class="card reveal" href="https://github.com/yinchenglu/studyhub" target="_blank" rel="noopener">
           <div class="card-top">
             <span class="card-icon ic-1">SH</span>
@@ -677,6 +677,127 @@
         }).catch(function () {
           render(fallbackEntries());
         });
+      }
+
+      load();
+    })();
+
+    // 自动读取 GitHub 公开仓库：新建/公开一个仓库后，会自动出现在「开源项目」里
+    (function () {
+      var USER = 'yinchenglu';
+      var grid = document.getElementById('projects-grid');
+      if (!grid) return;
+
+      var CACHE_KEY = 'ycg_repos_cache_v1';
+      var CACHE_TTL = 30 * 60 * 1000;
+      var icons = ['ic-1', 'ic-2', 'ic-3', 'ic-4', 'ic-5', 'ic-6'];
+
+      // 已有仓库的中文标题/简介/图标（可选）：没登记的新仓库会直接用仓库名 + GitHub 简介
+      var KNOWN = {
+        'studyhub': {
+          order: 1, name: 'StudyHub · 学聚', icon: 'SH',
+          desc: '面向学习场景的移动端应用，用 Flutter 打造，把课程、计划与日常学习整合在一起。',
+          tags: ['Flutter', 'Dart', 'Android']
+        },
+        'studyhub-tv': {
+          order: 2, name: 'StudyHub-TV', icon: 'TV',
+          desc: '学聚的电视大屏版本，针对遥控器交互与横屏布局重新设计，适合在客厅里使用。',
+          tags: ['Flutter', 'Dart', 'TV']
+        },
+        'desktoptv': {
+          order: 3, name: 'DesktopTV 电视桌面', icon: 'DT',
+          desc: '基于 LauncherTV 增强的安卓电视桌面启动器，支持自定义与 GitHub Actions 自动打包。',
+          tags: ['Java', 'Android TV', 'Apache-2.0']
+        },
+        'xiaoshajisuanqi': {
+          order: 4, name: '消杀计算器', icon: '消',
+          desc: '消毒剂、消毒片、消毒粉剂的配比计算工具，网页版打开即用，也可在「在线工具」直接使用。',
+          tags: ['HTML', 'CSS', 'Web']
+        }
+      };
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      function repoIcon(name) {
+        var clean = String(name || '').replace(/[_\-\s]+/g, ' ').trim();
+        if (/^[\u4e00-\u9fa5]/.test(clean)) return clean.charAt(0);
+        var words = clean.split(' ').filter(Boolean);
+        if (words.length >= 2) return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+        return clean.slice(0, 2).toUpperCase() || '#';
+      }
+
+      function normalize(repos) {
+        var configured = [], others = [];
+        (repos || []).forEach(function (r) {
+          if (!r || !r.name) return;
+          if (r.fork) return;                                         // 不展示 fork 的仓库
+          if (r.name.toLowerCase() === USER + '.github.io') return;   // 不展示主页仓库自身
+          if (r.topics && r.topics.indexOf('no-homepage') >= 0) return; // 给仓库加 no-homepage 话题即可隐藏
+          var known = KNOWN[r.name.toLowerCase()];
+          if (known) {
+            configured.push({
+              order: known.order,
+              name: known.name,
+              icon: known.icon,
+              desc: known.desc,
+              tags: known.tags,
+              url: 'https://github.com/' + USER + '/' + r.name
+            });
+          } else {
+            others.push(r);
+            others[others.length - 1]._sort = new Date(r.pushed_at || r.updated_at || 0).getTime();
+          }
+        });
+        configured.sort(function (a, b) { return a.order - b.order; });
+        others.sort(function (a, b) { return (b._sort || 0) - (a._sort || 0); });
+        return configured.concat(others.map(function (r) {
+          var tags = [];
+          if (r.language) tags.push(r.language);
+          tags.push('开源仓库');
+          return {
+            name: r.name,
+            icon: repoIcon(r.name),
+            desc: (r.description && String(r.description).trim()) || '公开仓库，点击卡片前往 GitHub 查看源码与更新记录。',
+            tags: tags,
+            url: r.html_url || ('https://github.com/' + USER + '/' + r.name)
+          };
+        }));
+      }
+
+      function render(list) {
+        if (!list || !list.length) return; // 没有数据时保留 HTML 里的兜底卡片
+        grid.innerHTML = list.map(function (it, i) {
+          var tags = (it.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+          return '<a class="card reveal" href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
+            '<div class="card-top"><span class="card-icon ' + icons[i % icons.length] + '">' + esc(it.icon) + '</span>' +
+            '<span class="card-arrow"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></span></div>' +
+            '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p>' +
+            '<div class="tags">' + tags + '</div></a>';
+        }).join('');
+        grid.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+      }
+
+      function load() {
+        var cached = null;
+        try { cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+        if (cached && cached.t && Date.now() - cached.t < CACHE_TTL && Array.isArray(cached.list) && cached.list.length) {
+          render(cached.list);
+          return;
+        }
+        fetch('https://api.github.com/users/' + USER + '/repos?per_page=100&type=owner&sort=pushed&direction=desc', {
+          headers: { 'Accept': 'application/vnd.github+json' }
+        }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (repos) {
+          var list = normalize(repos);
+          render(list);
+          try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), list: list })); } catch (e) {}
+        }).catch(function () { /* 接口不可用时保留页面里原有的卡片 */ });
       }
 
       load();
