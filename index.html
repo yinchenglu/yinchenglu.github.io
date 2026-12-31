@@ -279,6 +279,18 @@
     .ic-2 { background: linear-gradient(135deg, #0ea5e9, #22d3ee); }
     .ic-3 { background: linear-gradient(135deg, #f59e0b, #f97316); }
     .ic-4 { background: linear-gradient(135deg, #10b981, #34d399); }
+    .ic-5 { background: linear-gradient(135deg, #ec4899, #f472b6); }
+    .ic-6 { background: linear-gradient(135deg, #8b5cf6, #a78bfa); }
+    .tools-status {
+      grid-column: 1 / -1;
+      padding: 28px;
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 14px;
+      text-align: center;
+    }
     .card-arrow {
       color: var(--text-muted);
       transition: transform 0.2s, color 0.2s;
@@ -377,6 +389,7 @@
       </a>
       <nav class="nav-links">
         <a href="#projects">项目</a>
+        <a href="#tools">工具</a>
         <a href="#stack">技术栈</a>
         <a href="#about">关于</a>
         <a class="nav-gh" href="https://github.com/yinchenglu" target="_blank" rel="noopener">
@@ -397,6 +410,7 @@
           <a class="btn btn-primary" href="#projects">查看项目
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
+          <a class="btn btn-ghost" href="#tools">在线工具</a>
           <a class="btn btn-ghost" href="https://github.com/yinchenglu" target="_blank" rel="noopener">GitHub 主页</a>
         </div>
       </div>
@@ -415,7 +429,7 @@
           <div>&nbsp;&nbsp;<span class="t-name">loves</span>: <span class="t-str">"把想法做成产品"</span>,</div>
           <div>&nbsp;&nbsp;<span class="t-name">status</span>: <span class="t-str">"持续构建中..."</span></div>
           <div>};</div>
-          <div style="margin-top:10px"><span class="t-comment">// 欢迎逛逛下面的开源项目</span></div>
+          <div style="margin-top:10px"><span class="t-comment">// 欢迎逛逛下面的开源项目与在线工具</span></div>
         </div>
       </div>
     </div>
@@ -426,7 +440,7 @@
           <div class="section-kicker">Projects</div>
           <h2>开源项目</h2>
         </div>
-        <span class="section-note">点击卡片查看项目 · 工具可在线使用</span>
+        <span class="section-note">点击卡片前往 GitHub 仓库</span>
       </div>
 
       <div class="projects">
@@ -460,15 +474,28 @@
           <div class="tags"><span class="tag">Java</span><span class="tag">Android TV</span><span class="tag">Apache-2.0</span></div>
         </a>
 
-        <a class="card reveal" href="tools/xiaoshajisuanqi/" target="_blank" rel="noopener">
+        <a class="card reveal" href="https://github.com/yinchenglu/xiaoshajisuanqi" target="_blank" rel="noopener">
           <div class="card-top">
             <span class="card-icon ic-4">消</span>
             <span class="card-arrow"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
           </div>
           <h3>消杀计算器</h3>
-          <p>消毒剂、消毒片、消毒粉剂的配比计算工具，输入浓度与水量即可得出所需用量，网页版打开即用。</p>
-          <div class="tags"><span class="tag">HTML</span><span class="tag">CSS</span><span class="tag">在线工具</span></div>
+          <p>消毒剂、消毒片、消毒粉剂的配比计算工具，网页版打开即用，也可在上方「在线工具」直接使用。</p>
+          <div class="tags"><span class="tag">HTML</span><span class="tag">CSS</span><span class="tag">Web</span></div>
         </a>
+      </div>
+    </section>
+
+    <section id="tools">
+      <div class="section-head reveal">
+        <div>
+          <div class="section-kicker">Tools &amp; Pages</div>
+          <h2>在线工具与页面</h2>
+        </div>
+        <span class="section-note">自动同步仓库目录 · 新增文件夹或网页后自动出现</span>
+      </div>
+      <div id="tools-grid" class="projects" aria-live="polite">
+        <div class="tools-status">正在读取仓库里的工具与页面…</div>
       </div>
     </section>
 
@@ -528,6 +555,132 @@
       });
     }, { threshold: 0.1 });
     document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+    // 自动读取本仓库里的网页/工具目录：新增文件夹或网页并推到 main 分支后，会自动出现在「在线工具与页面」
+    (function () {
+      var REPO = 'yinchenglu/yinchenglu.github.io';
+      var BRANCH = 'main';
+      var grid = document.getElementById('tools-grid');
+      if (!grid) return;
+
+      var CACHE_KEY = 'ycg_tools_cache_v1';
+      var TITLE_KEY = 'ycg_tools_titles_v1';
+      var CACHE_TTL = 30 * 60 * 1000;
+      var icons = ['ic-1', 'ic-2', 'ic-3', 'ic-4', 'ic-5', 'ic-6'];
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function loadTitleCache() {
+        try { return JSON.parse(localStorage.getItem(TITLE_KEY) || '{}') || {}; } catch (e) { return {}; }
+      }
+      function saveTitleCache(o) {
+        try { localStorage.setItem(TITLE_KEY, JSON.stringify(o)); } catch (e) {}
+      }
+
+      // 接口暂时不可用时的兜底列表
+      function fallbackEntries() {
+        return [
+          { link: 'tools/xiaoshajisuanqi/', folder: 'tools', name: '消毒药品配比计算器', desc: '消毒剂、消毒片、消毒粉剂的配比计算工具。', isIndex: true },
+          { link: 'markdown/privacy.html', folder: 'markdown', name: '隐私政策 · Markdown预览编辑', desc: 'Markdown 预览编辑扩展的隐私政策说明。', isIndex: false }
+        ];
+      }
+
+      function buildEntries(paths) {
+        return paths.filter(function (p) {
+          if (!/\.html?$/i.test(p)) return false;
+          if (/(^|\/)[._]/.test(p)) return false;          // 跳过隐藏文件与 _ 开头的保留目录
+          if (p === 'index.html') return false;            // 首页自身
+          if (/(^|\/)404\.html?$/i.test(p)) return false;  // 404 页
+          return true;
+        }).map(function (p) {
+          var isIndex = /(^|\/)index\.html?$/i.test(p);
+          var link = isIndex ? p.replace(/index\.html?$/i, '') : p;
+          var seg = link.split('/').filter(Boolean);
+          var folder = seg.length > 1 ? seg[0] : '';
+          var last = seg[seg.length - 1] || '';
+          var pretty = isIndex ? last : last.replace(/\.html?$/i, '');
+          try { pretty = decodeURIComponent(pretty); } catch (e) {}
+          return { link: link, folder: folder, fallbackName: pretty || '页面', isIndex: isIndex };
+        });
+      }
+
+      function fetchMeta(link) {
+        return fetch(link, { cache: 'force-cache' }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        }).then(function (html) {
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var md = doc.querySelector('meta[name="description"]');
+          return {
+            title: (doc.title || '').trim(),
+            desc: md ? (md.getAttribute('content') || '').trim() : ''
+          };
+        });
+      }
+
+      function render(list) {
+        if (!list.length) {
+          grid.innerHTML = '<div class="tools-status">仓库里还没有可展示的工具或页面。往新文件夹里放入 index.html 或网页文件，推送到 main 分支后就会自动出现在这里。</div>';
+          return;
+        }
+        grid.innerHTML = list.map(function (it, i) {
+          var name = it.name || it.fallbackName || '页面';
+          var ch = name.trim().charAt(0).toUpperCase() || '#';
+          var icon = icons[i % icons.length];
+          var folderTag = it.folder ? '<span class="tag">' + esc(it.folder) + '</span>' : '';
+          var kindTag = it.isIndex ? '<span class="tag">在线工具</span>' : '<span class="tag">网页</span>';
+          var desc = it.desc || (it.isIndex ? '点击卡片直接打开使用。' : '点击卡片直接打开查看。');
+          return '<a class="card reveal" href="' + esc(it.link) + '" target="_blank" rel="noopener">' +
+            '<div class="card-top"><span class="card-icon ' + icon + '">' + esc(ch) + '</span>' +
+            '<span class="card-arrow"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></span></div>' +
+            '<h3>' + esc(name) + '</h3><p>' + esc(desc) + '</p>' +
+            '<div class="tags">' + folderTag + kindTag + '</div></a>';
+        }).join('');
+        grid.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+      }
+
+      var tcache = loadTitleCache();
+
+      function load() {
+        var cached = null;
+        try { cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+        if (cached && cached.t && Date.now() - cached.t < CACHE_TTL && Array.isArray(cached.entries) && cached.entries.length) {
+          render(cached.entries);
+          return;
+        }
+        fetch('https://api.github.com/repos/' + REPO + '/git/trees/' + BRANCH + '?recursive=1', {
+          headers: { 'Accept': 'application/vnd.github+json' }
+        }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (data) {
+          var paths = (data.tree || []).filter(function (n) { return n.type === 'blob'; }).map(function (n) { return n.path; });
+          var list = buildEntries(paths);
+          if (!list.length) { render([]); return; }
+          return Promise.all(list.map(function (it) {
+            var hit = tcache[it.link];
+            if (hit && hit.title) { it.name = hit.title; it.desc = hit.desc || ''; return it; }
+            return fetchMeta(it.link).then(function (m) {
+              it.name = m.title || it.fallbackName;
+              it.desc = m.desc || '';
+              if (m.title) tcache[it.link] = { title: m.title, desc: m.desc || '' };
+              return it;
+            }).catch(function () { it.name = it.fallbackName; return it; });
+          })).then(function (done) {
+            saveTitleCache(tcache);
+            try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), entries: done })); } catch (e) {}
+            render(done);
+          });
+        }).catch(function () {
+          render(fallbackEntries());
+        });
+      }
+
+      load();
+    })();
   </script>
 </body>
 </html>
