@@ -1,0 +1,48 @@
+### 自动同步触发器（由 repo-sync 自动化部署，可随时删除）
+### 作用：本仓库 push / 发布 Release / 构建工作流完成后，立刻通知
+###       github.com/yinchenglu/repo-sync 把改动增量同步到 Gitee。
+### 依赖：本仓库 Settings -> Secrets -> Actions 里的 SYNC_DISPATCH_TOKEN
+###       （GitHub PAT，需 repo + workflow 权限）。
+name: Notify Gitee Sync
+
+on:
+  push:
+  release:
+    types: [published, released, edited, prereleased, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-gitee-sync
+  cancel-in-progress: true
+
+jobs:
+  notify:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'Notify Gitee Sync' && github.event.workflow_run.conclusion != 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger repo-sync (GitHub -> Gitee)
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_DISPATCH_TOKEN }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -eu
+          api="https://api.github.com/repos/yinchenglu/repo-sync"
+          auth="Authorization: Bearer ${SYNC_TOKEN}"
+          echo "repo=${REPO_NAME} event=${EVENT_NAME}"
+          # 自愈：若 repo-sync 的同步工作流曾被 GitHub 因 60 天无活动自动暂停，这里顺手重新启用
+          en=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H "$auth" \
+            -H "Accept: application/vnd.github+json" -H "User-Agent: notify-gitee-sync" \
+            "${api}/actions/workflows/sync.yml/enable" || echo 000)
+          echo "enable workflow -> HTTP ${en}"
+          code=$(curl -sS -o /tmp/dispatch.out -w '%{http_code}' -X POST -H "$auth" \
+            -H "Accept: application/vnd.github+json" -H "User-Agent: notify-gitee-sync" \
+            -H "Content-Type: application/json" "${api}/dispatches" \
+            -d "{\"event_type\":\"upstream-update\",\"client_payload\":{\"repo\":\"${REPO_NAME}\",\"source\":\"${EVENT_NAME}\"}}")
+          echo "repository_dispatch -> HTTP ${code}"
+          cat /tmp/dispatch.out 2>/dev/null || true
+          [ "$code" = "204" ] || { echo "::error::repository_dispatch failed (HTTP ${code})"; exit 1; }
